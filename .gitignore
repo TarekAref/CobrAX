@@ -7,3 +7,4 @@ private/
 secrets/
 client_data/
 *.log
+venv/
