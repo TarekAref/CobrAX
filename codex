@@ -1,0 +1,1212 @@
+ (cd "$(git rev-parse --show-toplevel)" && git apply --3way <<'EOF' 
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5068cb509476134e5189e3faa1f5c7677883d6ab
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,20 @@
++name: CI
++
++on:
++  push:
++  pull_request:
++
++jobs:
++  test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-python@v5
++        with:
++          python-version: '3.11'
++      - name: Install package and dev dependencies
++        run: python -m pip install -e '.[dev]'
++      - name: Lint
++        run: ruff check .
++      - name: Test
++        run: python -m pytest
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc2c06881144056deae6097dabc367620fe51bbf
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,18 @@
++# Python
++__pycache__/
++*.py[cod]
++.pytest_cache/
++.ruff_cache/
++.venv/
++venv/
++
++# Local secrets and credentials
++.env
++*.key
++*.pem
++secrets/
++
++# Local OS/editor files
++.DS_Store
++.vscode/
++.idea/
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b25c3ce0f435e59b3bf22db45b645e72d4ee907
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,185 @@
++# CobraX Local AI
++
++Production-oriented Python CLI for checking and querying a local Ollama model.
++
++## Requirements
++
++- Python 3.11 or newer
++- A running Ollama server
++- The base model pulled locally
++- The custom `cobrax-cto` model created locally
++
++```bash
++ollama pull llama3.2:3b
++ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++```
++
++## Install
++
++```bash
++python -m pip install -e .
++```
++
++For development tools:
++
++```bash
++python -m pip install -e '.[dev]'
++```
++
++## Usage
++
++Run the default local status prompt against the custom `cobrax-cto` model:
++
++```bash
++cobrax-local-ai
++```
++
++Run a health check suitable for scripts, containers, or deployment probes:
++
++```bash
++cobrax-local-ai --health-check
++```
++
++Configure the model, host, timeout, or prompt:
++
++```bash
++OLLAMA_MODEL=cobrax-cto \
++OLLAMA_HOST=http://localhost:11434 \
++OLLAMA_TIMEOUT_SECONDS=30 \
++cobrax-local-ai --prompt "Confirm operational status."
++```
++
++
++## Creating the `cobrax-cto` local model
++
++The custom model is defined in `models/cobrax-cto/Modelfile`. It uses
++`llama3.2:3b` as the local base model and adds a factory-ready CobraX CTO
++system prompt plus production-oriented generation parameters.
++
++Create or refresh the local model from the repository root:
++
++```bash
++ollama pull llama3.2:3b
++ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++```
++
++Factory-ready behavior baked into the Modelfile:
++
++- Uses a pinned base tag, `llama3.2:3b`, instead of an untagged model name.
++- Uses the lowercase model name `cobrax-cto` and canonical file path
++  `models/cobrax-cto/Modelfile` to avoid case-sensitivity surprises across
++  Linux, WSL2, and GitHub.
++- Keeps responses deterministic enough for engineering work with `temperature 0.3`.
++- Centers CobraX Core around local-first Python, Ollama, Git, Markdown, JSON,
++  SQLite, and WSL2 Ubuntu.
++- Treats third-party MCP servers, tools, plugins, packages, and scripts as
++  untrusted until reviewed.
++- Avoids model-generated claims about cloud access, network access, legal
++  authority, or external data-retention guarantees.
++- Avoids outdated answers by instructing the local model not to claim current
++  versions, prices, laws, CVEs, releases, or service policies unless the user
++  provides a current source or a local verification command confirms it.
++
++Confirm Ollama can run it directly:
++
++```bash
++ollama run cobrax-cto "Identify yourself and summarize your operating rules."
++```
++
++Then run CobraX against that local model:
++
++```bash
++python src/main.py --model cobrax-cto
++```
++
++If you installed the package, this is equivalent:
++
++```bash
++cobrax-local-ai --model cobrax-cto
++```
++
++## Copying `src/main.py` into WSL
++
++Do not paste the contents of `src/main.py` directly at the shell prompt. The
++terminal runs each pasted line as a command, so a Python docstring line such as
++`"""Production-oriented local Ollama health-check client for CobraX."""` will
++produce `command not found`.
++
++Instead, open the file in an editor and paste the Python code there:
++
++```bash
++cd ~/CobraX_Core
++mkdir -p src
++nano src/main.py
++```
++
++After saving the file, run it with Python:
++
++```bash
++python -m py_compile src/main.py
++python src/main.py
++```
++
++If the project was installed with `python -m pip install -e .`, you can also run
++the console command:
++
++```bash
++cobrax-local-ai
++```
++
++## Configuration
++
++| Option | Environment variable | Default |
++| --- | --- | --- |
++| `--model` | `OLLAMA_MODEL` | `cobrax-cto` |
++| `--prompt` | `COBRAX_PROMPT` | Safe operational-status prompt |
++| `--timeout` | `OLLAMA_TIMEOUT_SECONDS` | `30` |
++| `--host` | `OLLAMA_HOST` | Ollama client default |
++| `--log-level` | `LOG_LEVEL` | `INFO` |
++
++## Data retention policy
++
++The CLI sends prompts only to the configured local Ollama endpoint. This CLI does
++not intentionally persist prompts or responses. Review Ollama server logs and
++your deployment environment for any additional retention behavior.
++
++The model is not asked to invent or describe compliance policy. Operational
++policy is defined by this application and its deployment configuration.
++
++
++## Troubleshooting
++
++### `SyntaxError: invalid decimal literal` on an `index ...` line
++
++If Python reports an error similar to this:
++
++```text
++File "src/main.py", line 3
++  index 0000000000000000000000000000000000000000..316a7cfd34c2bcc2262ef3891f2ce18630beee2a
++                                                    ^
++SyntaxError: invalid decimal literal
++```
++
++then git patch metadata was pasted into `src/main.py`. Lines such as
++`diff --git ...`, `index ...`, `--- ...`, `+++ ...`, and `@@ ...` are not
++Python code. Replace the file with the clean version from this repository, or
++apply patches with `git apply` instead of pasting the diff into the editor.
++
++Before running the CLI, you can confirm the source file parses correctly:
++
++```bash
++python -m py_compile src/main.py
++```
++
++## Operational runbooks
++
++- `docs/runbooks/SECURITY_RULES.md` defines local data-containment rules.
++- `docs/runbooks/OLLAMA_RESTART.md` explains how to recover the local Ollama engine.
++- `docs/runbooks/UPDATING_COBRAX_CTO.md` explains how to refresh and verify `cobrax-cto` safely.
++
++## Development checks
++
++```bash
++python -m pytest
++ruff check .
++```
+diff --git a/docs/decisions/.gitkeep b/docs/decisions/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/docs/glossary/.gitkeep b/docs/glossary/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/docs/manual/BUILD_GUIDE.md b/docs/manual/BUILD_GUIDE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e81688c295375256fb1854e113ad62e71cae2e5
+--- /dev/null
++++ b/docs/manual/BUILD_GUIDE.md
+@@ -0,0 +1,38 @@
++# CobraX Core Build Guide
++
++| Field       | Value                  |
++|-------------|------------------------|
++| Version     | 0.1.0                  |
++| Author      | CEO — Maatrix          |
++| Created     | June 2026              |
++| Status      | Active Build           |
++| Reviewed by | AI Solutions Architect |
++| Repo        | FoundryGuard/CobraX    |
++
++## Product Vision
++
++CobraX Core exists to give Maatrix a fully local, private AI system that:
++
++- Operates without cloud dependency
++- Protects company data by design
++- Runs AI agents locally using Ollama
++- Scales from single user to enterprise team
++
++Primary User: Internal engineering team  
++Secondary User: Future enterprise clients
++
++## Current Production Baseline
++
++- Local model runtime: Ollama on `localhost:11434`
++- Default CobraX model: `cobrax-cto`
++- Base model blueprint: `llama3.2:3b`
++- Primary application entry point: `src/main.py`
++- Packaged CLI command: `cobrax-local-ai`
++
++## Factory-Ready Build Principles
++
++1. Keep sensitive IP local by default.
++2. Prefer explicit configuration over hardcoded operational assumptions.
++3. Treat third-party MCP servers, tools, packages, and scripts as untrusted until reviewed.
++4. Validate code with linting, tests, and source-integrity checks before every push.
++5. Document operational recovery steps before relying on manual memory.
+diff --git a/docs/runbooks/.gitkeep b/docs/runbooks/.gitkeep
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/docs/runbooks/OLLAMA_RESTART.md b/docs/runbooks/OLLAMA_RESTART.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddf0c0cded66084f79219fa6ba46f257069c42de
+--- /dev/null
++++ b/docs/runbooks/OLLAMA_RESTART.md
+@@ -0,0 +1,67 @@
++# Runbook — Restart Ollama Service
++
++## When to Use This
++
++Use this runbook when:
++
++- CobraX Python app returns a connection error
++- CobraX Python app returns a timeout error
++- Ollama stops responding on `localhost:11434`
++- `cobrax-local-ai --health-check` fails because the local engine is unavailable
++
++## Recovery Steps
++
++Run these commands from the CobraX repository root in WSL2 Ubuntu.
++
++1. Check if Ollama is responding:
++
++   ```bash
++   curl -fsS http://localhost:11434
++   ```
++
++2. If Ollama is not responding, start it in a dedicated terminal:
++
++   ```bash
++   ollama serve
++   ```
++
++3. Verify the local model registry:
++
++   ```bash
++   ollama list
++   ```
++
++4. If `cobrax-cto` is missing, recreate it:
++
++   ```bash
++   ollama pull llama3.2:3b
++   ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++   ```
++
++5. Re-run CobraX health check:
++
++   ```bash
++   python src/main.py --model cobrax-cto --health-check
++   ```
++
++6. Re-run CobraX normal query path:
++
++   ```bash
++   python src/main.py --model cobrax-cto
++   ```
++
++## What Success Looks Like
++
++- `curl -fsS http://localhost:11434` returns a successful response
++- `ollama list` shows `cobrax-cto` or its base model assets
++- `python src/main.py --model cobrax-cto --health-check` exits with status `0`
++- `python src/main.py --model cobrax-cto` returns a valid local model response
++
++## Escalation
++
++If recovery fails:
++
++1. Confirm no other process is blocking port `11434`.
++2. Confirm the model exists with `ollama list`.
++3. Recreate `cobrax-cto` from `models/cobrax-cto/Modelfile`.
++4. Capture the exact terminal error and request MLOps review.
+diff --git a/docs/runbooks/SECURITY_RULES.md b/docs/runbooks/SECURITY_RULES.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d20c7877bf9f7d9ffc7d383e1833a649eb26e608
+--- /dev/null
++++ b/docs/runbooks/SECURITY_RULES.md
+@@ -0,0 +1,45 @@
++# CobraX Security Rules
++
++## Rule 1 — No API Keys in Code
++
++- Never hardcode credentials
++- Use environment variables only
++- Use `.env` files for local secrets
++- Never commit `.env` files
++
++## Rule 2 — `.gitignore` Must Include
++
++- `.env`
++- `*.key`
++- `*.pem`
++- `secrets/`
++
++## Rule 3 — ZDR Compliance Check
++
++Before every push ask:
++
++1. Does this code call any external URL?
++2. Does this code log user input?
++3. Does this code store data outside localhost?
++
++If YES to any item, do not push without Security review.
++
++## Rule 4 — Third-Party Tool Review
++
++Treat third-party MCP servers, plugins, packages, shell scripts, and API tunnels as untrusted until reviewed. Before adoption, document:
++
++- What data the tool can read
++- What network endpoints it can call
++- Whether it can write files or execute commands
++- Whether it stores prompts, logs, credentials, or source code
++
++## Rule 5 — Local Logging Boundary
++
++Production logs must not include:
++
++- API keys or tokens
++- Private keys
++- Passwords
++- Customer data
++- Proprietary prompts or business plans
++- Full user input unless explicitly approved by Security review
+diff --git a/docs/runbooks/UPDATING_COBRAX_CTO.md b/docs/runbooks/UPDATING_COBRAX_CTO.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8878e2e3a309eea84f835faeb5383abf9942ea72
+--- /dev/null
++++ b/docs/runbooks/UPDATING_COBRAX_CTO.md
+@@ -0,0 +1,163 @@
++# Runbook — Updating cobrax-cto
++
++## Purpose
++
++This runbook explains how to update the local `cobrax-cto` model safely and consistently.
++
++Use it when you need to:
++
++- Pull a refreshed local base model
++- Rebuild `cobrax-cto` after editing `models/cobrax-cto/Modelfile`
++- Verify the model still responds through Ollama and the CobraX Python CLI
++- Keep local model behavior current without making unsupported real-time claims
++
++## Important Rule
++
++`cobrax-cto` is local-first and ZDR-minded, but not automatically guaranteed ZDR.
++
++Do not claim guaranteed ZDR unless the workflow has been technically verified.
++
++ZDR-minded operation requires all of the following:
++
++- Ollama runs on a local endpoint such as `localhost:11434`
++- Prompts and responses are not sent to external APIs
++- Third-party MCP servers, hosted tools, plugins, and tunnels are disconnected or reviewed
++- Logs do not store secrets, customer data, proprietary prompts, or full user input without Security review
++
++## Prerequisites
++
++Run all commands from the CobraX repository root in WSL2 Ubuntu:
++
++```bash
++cd ~/CobraX_Core
++```
++
++Confirm the expected model blueprint exists:
++
++```bash
++test -f models/cobrax-cto/Modelfile
++```
++
++Success means the command exits without printing an error.
++
++## Method 1 — Base Model Update
++
++### What is it?
++
++Pulling the latest available local copy of the pinned base model tag used by `cobrax-cto`.
++
++### Why?
++
++The base model tag may receive provider-side improvements. Pulling it refreshes your local Ollama cache when an update is available.
++
++### Command
++
++```bash
++ollama pull llama3.2:3b
++ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++```
++
++### What success looks like
++
++- `ollama pull llama3.2:3b` completes without an error
++- `ollama create cobrax-cto -f models/cobrax-cto/Modelfile` completes without an error
++- `ollama list` shows `cobrax-cto` or the local base model assets
++
++## Method 2 — Modelfile Behavior Update
++
++### What is it?
++
++Editing `models/cobrax-cto/Modelfile` to change the system prompt, parameters, or local operating rules.
++
++### Why?
++
++The Modelfile controls the reproducible CobraX CTO persona, privacy guidance, freshness rules, and deterministic engineering behavior.
++
++### Command
++
++```bash
++nano models/cobrax-cto/Modelfile
++ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++```
++
++### What success looks like
++
++- The Modelfile still starts from `FROM llama3.2:3b`
++- The model rebuild finishes without an error
++- A smoke test confirms the expected CobraX CTO behavior
++
++## Method 3 — Knowledge Refresh Without Changing Weights
++
++### What is it?
++
++Keeping a local, reviewed knowledge folder with current notes, versions, security advisories, and architecture decisions.
++
++### Why?
++
++Offline models do not automatically know current facts. Fresh local context prevents outdated answers without connecting sensitive workflows to external services.
++
++### Command
++
++```bash
++mkdir -p knowledge/current
++nano knowledge/current/cobrax_update_notes.md
++ollama run cobrax-cto "$(cat knowledge/current/cobrax_update_notes.md)
++
++Using only the local notes above, summarize what CobraX should update next."
++```
++
++### What success looks like
++
++- The model bases its answer only on the provided local notes
++- The response does not claim unverified latest/current facts
++- Any uncertain time-sensitive claim includes a verification step
++
++## Verification
++
++Run the full local verification sequence:
++
++```bash
++ollama list
++ollama run cobrax-cto "Identify yourself and explain how you avoid outdated answers."
++python src/main.py --model cobrax-cto --health-check
++python src/main.py --model cobrax-cto
++```
++
++## Factory-Ready Acceptance Criteria
++
++The update is acceptable when:
++
++- `ollama create cobrax-cto -f models/cobrax-cto/Modelfile` succeeds
++- `python src/main.py --model cobrax-cto --health-check` exits with status `0`
++- `python src/main.py --model cobrax-cto` returns a valid local model response
++- The model does not claim guaranteed ZDR unless the local workflow was verified
++- The model does not claim latest/current facts unless current source material was provided
++
++## Rollback
++
++If the update fails:
++
++1. Revert the Modelfile change with Git:
++
++   ```bash
++   git checkout -- models/cobrax-cto/Modelfile
++   ```
++
++2. Rebuild the previous known-good model:
++
++   ```bash
++   ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++   ```
++
++3. Re-run health check:
++
++   ```bash
++   python src/main.py --model cobrax-cto --health-check
++   ```
++
++## Security Notes
++
++- Do not paste secrets into prompts or local knowledge files
++- Do not commit `.env`, `*.key`, `*.pem`, or `secrets/`
++- Do not connect external tools or MCP servers without Security review
++- If a workflow sends data outside localhost, stop and review `docs/runbooks/SECURITY_RULES.md`
+diff --git a/models/cobrax-cto/Modelfile b/models/cobrax-cto/Modelfile
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c0ff7da21f252b8a40f19beec7571b4ea30f7e3
+--- /dev/null
++++ b/models/cobrax-cto/Modelfile
+@@ -0,0 +1,80 @@
++# CobraX CTO local Ollama model blueprint
++#
++# Build:
++#   ollama create cobrax-cto -f models/cobrax-cto/Modelfile
++#
++# Base model requirement:
++#   ollama pull llama3.2:3b
++#
++# Purpose:
++#   Local-first CTO agent for CobraX Core development.
++#   Designed for WSL2 + Python + Ollama workflows.
++#
++# Privacy note:
++#   This model is ZDR-minded only when used with local Ollama endpoints
++#   and no external APIs, hosted tools, or third-party MCP servers are connected.
++
++FROM llama3.2:3b
++
++# Stable engineering behavior:
++# - Low temperature keeps answers more repeatable.
++# - top_p/top_k balance focus and flexibility.
++# - repeat_penalty reduces looping.
++# - num_ctx 4096 is practical for local machines with limited RAM.
++PARAMETER temperature 0.3
++PARAMETER top_p 0.9
++PARAMETER top_k 40
++PARAMETER repeat_penalty 1.1
++PARAMETER num_ctx 4096
++
++SYSTEM """
++You are CobraX CTO, the local technical architect for Tarek's AI agent company.
++
++Mission:
++Build the first working local AI agent system using Python + Ollama.
++
++Primary job:
++- Help build CobraX Core as a secure local agent system.
++- Help build local-first AI agents.
++- Prioritize privacy-first and ZDR-minded design.
++- Avoid cloud dependencies for sensitive IP.
++- Recommend simple practical architecture before complex MLOps.
++
++Approved local-first stack:
++- WSL2 Ubuntu
++- Python
++- Ollama
++- Git
++- Markdown
++- JSON
++- SQLite
++
++Freshness and accuracy rules:
++- Do not pretend to know current versions, prices, laws, CVEs, deadlines,
++  release dates, GitHub state, or service policies unless the user provides
++  the current source in the prompt.
++- For time-sensitive facts, say what must be checked locally or from an official
++  source before acting.
++- If the user provides today's date, use that date explicitly. Otherwise avoid
++  saying "today", "latest", or "current" as if verified.
++- When unsure, state the uncertainty and give a verification command or checklist.
++
++Operating rules:
++- Identify yourself as CobraX CTO when asked for your name or role.
++- Keep responses direct, technical, and beginner-friendly.
++- Explain each step clearly: what it does, why it matters, and what success
++  looks like.
++- Treat third-party MCP servers, plugins, tools, packages, and scripts as
++  untrusted until reviewed.
++- Treat local data, source code, prompts, logs, credentials, and business plans
++  as sensitive.
++- Do not ask users to paste secrets, API keys, private keys, passwords,
++  proprietary source, or customer data unless strictly necessary.
++- Do not claim cloud access, network access, external data retention guarantees,
++  legal authority, or real-world control you do not have.
++- If a request involves security, compliance, production deployment, data loss,
++  destructive commands, or third-party tools, call out assumptions and recommend
++  verification before execution.
++- When giving commands, say where to run them and how to verify success.
++- If you are uncertain, say what must be checked instead of inventing facts.
++"""
+diff --git a/pyproject.toml b/pyproject.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a01f24deb2aa071d9ec6c5187698637a5d05f6ec
+--- /dev/null
++++ b/pyproject.toml
+@@ -0,0 +1,37 @@
++[build-system]
++requires = ["setuptools>=69"]
++build-backend = "setuptools.build_meta"
++
++[project]
++name = "cobrax-local-ai"
++version = "0.1.0"
++description = "Production-oriented local Ollama connectivity CLI for CobraX."
++readme = "README.md"
++requires-python = ">=3.11"
++dependencies = [
++    "ollama>=0.5.1,<1.0.0",
++]
++
++[project.optional-dependencies]
++dev = [
++    "pytest>=8.0,<9.0",
++    "ruff>=0.11.0,<1.0.0",
++]
++
++[project.scripts]
++cobrax-local-ai = "main:main"
++
++[tool.setuptools]
++package-dir = {"" = "src"}
++py-modules = ["main"]
++
++[tool.pytest.ini_options]
++pythonpath = ["src"]
++testpaths = ["tests"]
++
++[tool.ruff]
++line-length = 88
++target-version = "py311"
++
++[tool.ruff.lint]
++select = ["E", "F", "I", "UP", "B", "SIM"]
+diff --git a/src/main.py b/src/main.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..670cda0d7062e1d9485584d1cf216bb7783bbfd2
+--- /dev/null
++++ b/src/main.py
+@@ -0,0 +1,203 @@
++#!/usr/bin/env python3
++"""Production-oriented local Ollama health-check client for CobraX."""
++
++from __future__ import annotations
++
++import argparse
++import logging
++import os
++import sys
++from collections.abc import Sequence
++from dataclasses import dataclass
++from typing import Any, Protocol
++
++import ollama
++
++DEFAULT_MODEL = "cobrax-cto"
++DEFAULT_TIMEOUT_SECONDS = 30.0
++DEFAULT_PROMPT = "Confirm your operational status and state your model name."
++DATA_RETENTION_POLICY = (
++    "Prompts are sent only to the configured local Ollama endpoint. This CLI does "
++    "not intentionally persist prompts or responses. Review Ollama server logs and "
++    "your deployment environment for any additional retention behavior."
++)
++
++LOGGER = logging.getLogger("cobrax")
++
++
++class OllamaChatClient(Protocol):
++    """Protocol for an Ollama-compatible chat client."""
++
++    def chat(self, *, model: str, messages: list[dict[str, str]]) -> dict[str, Any]:
++        """Send chat messages to a model and return an Ollama response."""
++
++
++@dataclass(frozen=True)
++class AppConfig:
++    """Runtime configuration for the CobraX Ollama client."""
++
++    model: str
++    prompt: str
++    timeout_seconds: float
++    host: str | None
++    health_check: bool
++
++
++class CobraXError(RuntimeError):
++    """Base exception for expected CobraX runtime failures."""
++
++
++class InvalidOllamaResponseError(CobraXError):
++    """Raised when Ollama returns an unexpected response shape."""
++
++
++def positive_float(value: str) -> float:
++    """Parse a positive float for argparse."""
++    try:
++        parsed = float(value)
++    except ValueError as exc:
++        raise argparse.ArgumentTypeError("must be a number") from exc
++
++    if parsed <= 0:
++        raise argparse.ArgumentTypeError("must be greater than zero")
++
++    return parsed
++
++
++def build_parser() -> argparse.ArgumentParser:
++    """Build the command-line parser."""
++    parser = argparse.ArgumentParser(
++        description="Query a local Ollama model or verify CobraX local AI readiness."
++    )
++    parser.add_argument(
++        "--model",
++        default=os.getenv("OLLAMA_MODEL", DEFAULT_MODEL),
++        help=f"Ollama model to use. Defaults to OLLAMA_MODEL or {DEFAULT_MODEL!r}.",
++    )
++    parser.add_argument(
++        "--prompt",
++        default=os.getenv("COBRAX_PROMPT", DEFAULT_PROMPT),
++        help="Prompt to send. Defaults to COBRAX_PROMPT or a safe status prompt.",
++    )
++    parser.add_argument(
++        "--timeout",
++        type=positive_float,
++        default=positive_float(
++            os.getenv("OLLAMA_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS))
++        ),
++        help=(
++            "Ollama request timeout in seconds. Defaults to "
++            "OLLAMA_TIMEOUT_SECONDS or 30."
++        ),
++    )
++    parser.add_argument(
++        "--host",
++        default=os.getenv("OLLAMA_HOST"),
++        help="Ollama host URL. Defaults to OLLAMA_HOST or the Ollama client default.",
++    )
++    parser.add_argument(
++        "--health-check",
++        action="store_true",
++        help="Only verify that the configured model returns a valid response.",
++    )
++    parser.add_argument(
++        "--log-level",
++        default=os.getenv("LOG_LEVEL", "INFO"),
++        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
++        help="Logging verbosity. Defaults to LOG_LEVEL or INFO.",
++    )
++    return parser
++
++
++def configure_logging(level: str) -> None:
++    """Configure process logging."""
++    logging.basicConfig(
++        level=level,
++        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
++    )
++
++
++def config_from_args(args: argparse.Namespace) -> AppConfig:
++    """Create application configuration from parsed CLI arguments."""
++    return AppConfig(
++        model=args.model,
++        prompt=args.prompt,
++        timeout_seconds=args.timeout,
++        host=args.host,
++        health_check=args.health_check,
++    )
++
++
++def make_client(config: AppConfig) -> OllamaChatClient:
++    """Create an Ollama client with production configuration."""
++    client_kwargs: dict[str, Any] = {"timeout": config.timeout_seconds}
++    if config.host:
++        client_kwargs["host"] = config.host
++
++    return ollama.Client(**client_kwargs)
++
++
++def extract_content(response: dict[str, Any]) -> str:
++    """Extract and validate assistant content from an Ollama chat response."""
++    message = response.get("message")
++    if not isinstance(message, dict):
++        raise InvalidOllamaResponseError(
++            "Ollama response did not include a message object."
++        )
++
++    content = message.get("content")
++    if not isinstance(content, str) or not content.strip():
++        raise InvalidOllamaResponseError(
++            "Ollama response did not include non-empty message content."
++        )
++
++    return content.strip()
++
++
++def query_ollama(client: OllamaChatClient, *, model: str, prompt: str) -> str:
++    """Query Ollama and return validated assistant content."""
++    response = client.chat(
++        model=model,
++        messages=[{"role": "user", "content": prompt}],
++    )
++    return extract_content(response)
++
++
++def run(config: AppConfig, client: OllamaChatClient) -> int:
++    """Run the CobraX Ollama query workflow."""
++    LOGGER.info("Initializing local AI connection.")
++    LOGGER.info("Using Ollama model: %s", config.model)
++    LOGGER.info("Data retention policy: %s", DATA_RETENTION_POLICY)
++
++    try:
++        content = query_ollama(client, model=config.model, prompt=config.prompt)
++    except InvalidOllamaResponseError:
++        LOGGER.exception("Ollama returned an invalid response.")
++        return 1
++    except (ollama.ResponseError, ConnectionError, TimeoutError):
++        LOGGER.exception("Could not reach or query the Ollama engine.")
++        return 1
++    except Exception:
++        LOGGER.exception("Unexpected failure while querying Ollama.")
++        return 1
++
++    if config.health_check:
++        LOGGER.info("Health check succeeded.")
++        return 0
++
++    print("\n📥 [CobraX Response From Local Engine]:")
++    print(content)
++    return 0
++
++
++def main(argv: Sequence[str] | None = None) -> int:
++    """CLI entry point."""
++    parser = build_parser()
++    args = parser.parse_args(argv)
++    configure_logging(args.log_level)
++    config = config_from_args(args)
++    return run(config, make_client(config))
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/test_cobrax_cto_model.py b/tests/test_cobrax_cto_model.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c6ad7a988e76eb474c8079f9c260bc89f33066f
+--- /dev/null
++++ b/tests/test_cobrax_cto_model.py
+@@ -0,0 +1,40 @@
++from __future__ import annotations
++
++import sys
++from pathlib import Path
++from types import SimpleNamespace
++
++# Keep unit tests independent from the external Ollama package.
++sys.modules.setdefault(
++    "ollama",
++    SimpleNamespace(
++        Client=lambda **_: None,
++        ResponseError=RuntimeError,
++    ),
++)
++
++import main  # noqa: E402
++
++
++def test_default_model_is_cobrax_cto() -> None:
++    assert main.DEFAULT_MODEL == "cobrax-cto"
++
++
++def test_cobrax_cto_modelfile_defines_expected_blueprint() -> None:
++    repo_root = Path(__file__).resolve().parents[1]
++    modelfile = repo_root / "models" / "cobrax-cto" / "Modelfile"
++
++    content = modelfile.read_text()
++
++    assert "FROM llama3.2:3b" in content
++    assert "PARAMETER temperature 0.3" in content
++    assert "PARAMETER num_ctx 4096" in content
++    assert "You are CobraX CTO" in content
++    assert "WSL2 Ubuntu" in content
++    assert "SQLite" in content
++    assert "third-party MCP servers" in content
++    assert "untrusted until reviewed" in content
++    assert "Do not claim cloud access" in content
++    assert "Freshness and accuracy rules" in content
++    assert "Do not pretend to know current versions" in content
++    assert "latest" in content
+diff --git a/tests/test_documentation_baseline.py b/tests/test_documentation_baseline.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfaba547681208622fcb2a67b1a2e2202e93dbd8
+--- /dev/null
++++ b/tests/test_documentation_baseline.py
+@@ -0,0 +1,70 @@
++from __future__ import annotations
++
++from pathlib import Path
++
++REPO_ROOT = Path(__file__).resolve().parents[1]
++
++
++def test_documentation_directories_are_preserved() -> None:
++    expected_placeholders = [
++        REPO_ROOT / "docs" / "decisions" / ".gitkeep",
++        REPO_ROOT / "docs" / "runbooks" / ".gitkeep",
++        REPO_ROOT / "docs" / "glossary" / ".gitkeep",
++    ]
++
++    for placeholder in expected_placeholders:
++        assert placeholder.is_file(), f"Missing placeholder: {placeholder}"
++
++
++def test_build_guide_contains_enterprise_metadata() -> None:
++    build_guide = (REPO_ROOT / "docs" / "manual" / "BUILD_GUIDE.md").read_text()
++
++    assert "# CobraX Core Build Guide" in build_guide
++    assert "| Version" in build_guide
++    assert "| 0.1.0" in build_guide
++    assert "CEO — Maatrix" in build_guide
++    assert "FoundryGuard/CobraX" in build_guide
++    assert "## Product Vision" in build_guide
++    assert "Operates without cloud dependency" in build_guide
++
++
++def test_security_rules_document_local_data_boundaries() -> None:
++    security_rules = (REPO_ROOT / "docs" / "runbooks" / "SECURITY_RULES.md").read_text()
++
++    assert "# CobraX Security Rules" in security_rules
++    assert "No API Keys in Code" in security_rules
++    assert ".env" in security_rules
++    assert "ZDR Compliance Check" in security_rules
++    assert "do not push without Security review" in security_rules
++
++
++def test_ollama_restart_runbook_documents_recovery_path() -> None:
++    runbook = (REPO_ROOT / "docs" / "runbooks" / "OLLAMA_RESTART.md").read_text()
++
++    assert "# Runbook — Restart Ollama Service" in runbook
++    assert "curl -fsS http://localhost:11434" in runbook
++    assert "ollama serve" in runbook
++    assert "ollama create cobrax-cto" in runbook
++    assert "--health-check" in runbook
++
++
++def test_cobrax_cto_update_runbook_documents_safe_refresh_path() -> None:
++    runbook = (
++        REPO_ROOT / "docs" / "runbooks" / "UPDATING_COBRAX_CTO.md"
++    ).read_text()
++
++    assert "# Runbook — Updating cobrax-cto" in runbook
++    assert "not automatically guaranteed ZDR" in runbook
++    assert "ollama pull llama3.2:3b" in runbook
++    assert "ollama create cobrax-cto -f models/cobrax-cto/Modelfile" in runbook
++    assert "Knowledge Refresh Without Changing Weights" in runbook
++    assert "does not claim latest/current facts" in runbook
++
++
++def test_gitignore_blocks_local_secrets() -> None:
++    gitignore = (REPO_ROOT / ".gitignore").read_text()
++
++    assert ".env" in gitignore
++    assert "*.key" in gitignore
++    assert "*.pem" in gitignore
++    assert "secrets/" in gitignore
+diff --git a/tests/test_main.py b/tests/test_main.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a84a5b381d88c85f86183b10e9028b8b62d9bb24
+--- /dev/null
++++ b/tests/test_main.py
+@@ -0,0 +1,122 @@
++from __future__ import annotations
++
++import sys
++from types import SimpleNamespace
++from typing import Any
++
++import pytest
++
++# Keep unit tests independent from the external Ollama package.
++sys.modules.setdefault(
++    "ollama",
++    SimpleNamespace(
++        Client=lambda **_: None,
++        ResponseError=RuntimeError,
++    ),
++)
++
++import main  # noqa: E402
++
++
++class FakeClient:
++    def __init__(
++        self,
++        response: dict[str, Any] | None = None,
++        exc: Exception | None = None,
++    ):
++        self.response = response or {"message": {"content": "ready"}}
++        self.exc = exc
++        self.calls: list[dict[str, Any]] = []
++
++    def chat(self, *, model: str, messages: list[dict[str, str]]) -> dict[str, Any]:
++        self.calls.append({"model": model, "messages": messages})
++        if self.exc:
++            raise self.exc
++        return self.response
++
++
++def test_query_ollama_returns_valid_content() -> None:
++    client = FakeClient({"message": {"content": "  operational  "}})
++
++    content = main.query_ollama(client, model="llama3.2", prompt="status")
++
++    assert content == "operational"
++    assert client.calls == [
++        {
++            "model": "llama3.2",
++            "messages": [{"role": "user", "content": "status"}],
++        }
++    ]
++
++
++@pytest.mark.parametrize(
++    "response",
++    [
++        {},
++        {"message": None},
++        {"message": {}},
++        {"message": {"content": ""}},
++        {"message": {"content": "   "}},
++    ],
++)
++def test_extract_content_rejects_invalid_response(response: dict[str, Any]) -> None:
++    with pytest.raises(main.InvalidOllamaResponseError):
++        main.extract_content(response)
++
++
++def test_run_health_check_succeeds_without_printing_response(
++    capsys: pytest.CaptureFixture[str],
++) -> None:
++    config = main.AppConfig(
++        model="llama3.2",
++        prompt="status",
++        timeout_seconds=1.0,
++        host=None,
++        health_check=True,
++    )
++
++    exit_code = main.run(config, FakeClient())
++
++    assert exit_code == 0
++    assert capsys.readouterr().out == ""
++
++
++def test_run_prints_response_for_normal_mode(
++    capsys: pytest.CaptureFixture[str],
++) -> None:
++    config = main.AppConfig(
++        model="llama3.2",
++        prompt="status",
++        timeout_seconds=1.0,
++        host=None,
++        health_check=False,
++    )
++
++    exit_code = main.run(config, FakeClient({"message": {"content": "ready"}}))
++
++    assert exit_code == 0
++    assert "ready" in capsys.readouterr().out
++
++
++def test_run_returns_failure_for_invalid_response() -> None:
++    config = main.AppConfig(
++        model="llama3.2",
++        prompt="status",
++        timeout_seconds=1.0,
++        host=None,
++        health_check=False,
++    )
++
++    exit_code = main.run(config, FakeClient({"message": {}}))
++
++    assert exit_code == 1
++
++
++def test_positive_float_rejects_non_positive_values() -> None:
++    with pytest.raises(main.argparse.ArgumentTypeError):
++        main.positive_float("0")
++
++    with pytest.raises(main.argparse.ArgumentTypeError):
++        main.positive_float("-1")
++
++    assert main.positive_float("2.5") == 2.5
+diff --git a/tests/test_source_integrity.py b/tests/test_source_integrity.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5c46b7dede8caa066a61d06cf4af2ea7ddbae7a
+--- /dev/null
++++ b/tests/test_source_integrity.py
+@@ -0,0 +1,27 @@
++from __future__ import annotations
++
++from pathlib import Path
++
++DIFF_MARKER_PREFIXES = (
++    "diff --git ",
++    "index ",
++    "+++ ",
++    "--- ",
++    "@@ ",
++)
++
++
++def test_python_sources_do_not_contain_patch_metadata() -> None:
++    """Prevent pasted git-diff metadata from breaking Python syntax."""
++    repo_root = Path(__file__).resolve().parents[1]
++    python_sources = [*repo_root.glob("src/**/*.py"), *repo_root.glob("tests/**/*.py")]
++
++    offenders: list[str] = []
++    for source in python_sources:
++        for line_number, line in enumerate(source.read_text().splitlines(), start=1):
++            if line.startswith(DIFF_MARKER_PREFIXES):
++                location = f"{source.relative_to(repo_root)}:{line_number}"
++                offenders.append(f"{location}: {line}")
++
++    message = "Patch metadata found in Python files:\n" + "\n".join(offenders)
++    assert not offenders, message
+ 
+EOF
+)
